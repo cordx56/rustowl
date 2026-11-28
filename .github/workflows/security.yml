@@ -93,11 +93,11 @@ jobs:
     name: Security & Memory Safety Analysis
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest, ubuntu-24.04-arm]
+        os: [ubuntu-latest, macos-latest, ubuntu-26.04-arm]
         include:
           - os: ubuntu-latest
             runner_os: Linux
-          - os: ubuntu-24.04-arm
+          - os: ubuntu-26.04-arm
             runner_os: Linux
           - os: macos-latest
             runner_os: macOS
