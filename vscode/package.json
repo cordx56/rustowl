@@ -47,7 +47,7 @@
   "dependencies": {
     "@types/vscode": "^1.146.0",
     "semver-parser": "^4.2.2",
-    "vscode-languageclient": "^11.0.1",
+    "vscode-languageclient": "^12.0.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
