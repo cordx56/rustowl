@@ -277,5 +277,20 @@ export default tseslint.config(
     },
   },
 
+  // Executable entry-point files are not expected to export symbols.
+  {
+    files: ["**/tests/**/*.ts", "tsdown.config.ts"],
+    rules: {
+      "import-x/no-unused-modules": [
+        "warn",
+        {
+          suppressMissingFileEnumeratorAPIWarning: true,
+          unusedExports: true,
+          missingExports: false,
+        },
+      ],
+    },
+  },
+
   ...oxlint.buildFromOxlintConfigFile(".oxlintrc.json"),
 );
