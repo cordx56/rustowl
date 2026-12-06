@@ -197,7 +197,7 @@ export default tseslint.config(
       "import-x/no-extraneous-dependencies": [
         "error",
         {
-          whitelist: ["vscode"],
+          whitelist: ["vscode", "tsdown"],
           devDependencies: [
             "**/*.test.ts",
             "**/*.spec.ts",
@@ -274,6 +274,21 @@ export default tseslint.config(
       "security/detect-non-literal-fs-filename": "off",
       "import-x/no-extraneous-dependencies": "off",
       "promise/always-return": "off",
+    },
+  },
+
+  // Executable entry-point files are not expected to export symbols.
+  {
+    files: ["**/tests/**/*.ts", "tsdown.config.ts"],
+    rules: {
+      "import-x/no-unused-modules": [
+        "warn",
+        {
+          suppressMissingFileEnumeratorAPIWarning: true,
+          unusedExports: true,
+          missingExports: false,
+        },
+      ],
     },
   },
 

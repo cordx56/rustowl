@@ -30,9 +30,9 @@ jobs:
       - id: os
         run: |
           if [ "${{ github.event_name }}" = "push" ] && [ -n "${GITHUB_EVENT_BASE_REF}" ]; then
-            echo 'matrix=["ubuntu-latest", "ubuntu-24.04-arm"]' >> $GITHUB_OUTPUT
+            echo 'matrix=["ubuntu-latest", "ubuntu-26.04-arm"]' >> $GITHUB_OUTPUT
           else
-            echo 'matrix=["windows-latest", "windows-11-arm", "macos-15-intel", "macos-latest", "ubuntu-latest", "ubuntu-24.04-arm"]' >> $GITHUB_OUTPUT
+            echo 'matrix=["windows-latest", "windows-11-arm", "macos-26-intel", "macos-latest", "ubuntu-latest", "ubuntu-26.04-arm"]' >> $GITHUB_OUTPUT
           fi
         env:
           GITHUB_EVENT_BASE_REF: ${{ github.event.base_ref }}
@@ -100,10 +100,10 @@ jobs:
         os:
           - windows-latest
           - windows-11-arm
-          - macos-15-intel
+          - macos-26-intel
           - macos-latest
           - ubuntu-latest
-          - ubuntu-24.04-arm
+          - ubuntu-26.04-arm
 
     env:
       TOOLCHAIN_CHANNEL: ${{ matrix.toolchain }}
