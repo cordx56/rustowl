@@ -7,6 +7,7 @@ module.exports = defineConfig({
   platform: "node",
   deps: {
     neverBundle: ["vscode"],
+    alwaysBundle: (id: string) => id !== "vscode",
   },
   sourcemap: true,
   outputOptions: {
