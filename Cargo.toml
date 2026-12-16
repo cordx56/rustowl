@@ -13,6 +13,7 @@ repository = "https://github.com/cordx56/rustowl"
 license = "MPL-2.0"
 
 [workspace.dependencies]
+TinyUFO = "0.9"
 anstyle = "1"
 cargo_metadata = "0.23"
 clap = { version = "4", features = ["derive"] }
@@ -31,6 +32,7 @@ man = "0.3"
 process_alive = "0.2"
 regex = "1"
 reqwest = { version = "0.13.5", features = ["socks"] }
+rustc_version = "0.4"
 rustversion = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
