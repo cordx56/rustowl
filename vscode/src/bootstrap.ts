@@ -63,17 +63,27 @@ const exists = async (path: string) => {
     return false;
   }
 };
+const extractVersion = (output: string): string | null => {
+  const re = new RegExp("\\d+\\.\\d+\\.\\d+\\w*");
+  const m = output.match(re);
+  if (m && m.length == 1) {
+    return m[0];
+  } else {
+    return null;
+  }
+};
 export const needUpdated = async (currentVersion: string) => {
-  if (!currentVersion) {
+  const rustowlVersion = extractVersion(currentVersion);
+  if (!rustowlVersion) {
     return true;
   }
   // eslint-disable-next-line no-console
-  console.log(`current RustOwl version: ${currentVersion.trim()}`);
+  console.log(`current RustOwl version: v${rustowlVersion}`);
   // eslint-disable-next-line no-console
   console.log(`extension version: v${version}`);
   try {
     const semverParser = await import("semver-parser");
-    const current = semverParser.parseSemVer(currentVersion.trim(), false);
+    const current = semverParser.parseSemVer(rustowlVersion, false);
     const self = semverParser.parseSemVer(version, false);
     return current.major === self.major &&
       current.minor === self.minor &&
@@ -87,11 +97,11 @@ export const needUpdated = async (currentVersion: string) => {
 };
 const getRustowlCommand = async (dirPath: string) => {
   const rustowlPath = `${dirPath}/rustowl${exeExt}`;
-  if (spawnSync("rustowl", ["--version", "--quiet"]).stdout?.toString()) {
+  if (spawnSync("rustowl", ["-V"]).stdout?.toString()) {
     return "rustowl";
   } else if (
     (await exists(rustowlPath)) &&
-    spawnSync(rustowlPath, ["--version", "--quiet"]).stdout?.toString()
+    spawnSync(rustowlPath, ["-V"]).stdout?.toString()
   ) {
     return rustowlPath;
   } else {
@@ -103,9 +113,7 @@ export const bootstrapRustowl = async (dirPath: string): Promise<string> => {
   let rustowlCommand = await getRustowlCommand(dirPath);
   if (
     rustowlCommand === null ||
-    (await needUpdated(
-      spawnSync(rustowlCommand, ["--version", "--quiet"]).stdout?.toString(),
-    ))
+    (await needUpdated(spawnSync(rustowlCommand, ["-V"]).stdout?.toString()))
   ) {
     const isUpdate = rustowlCommand !== null;
     const message = isUpdate
