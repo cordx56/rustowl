@@ -34,6 +34,7 @@ maneuver = "0.2"
 process_alive = "0.2"
 regex = "1"
 reqwest = { version = "0.13.5", features = ["socks"] }
+rpds = "1"
 rustc_version = "0.4"
 rustversion = "1"
 serde = { version = "1", features = ["derive"] }
