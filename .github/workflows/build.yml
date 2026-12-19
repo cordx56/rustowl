@@ -1,8 +1,6 @@
 name: Build RustOwl
 
 on:
-  push:
-    branches: ["main"]
   pull_request:
     types: ["labeled"]
   workflow_dispatch:
@@ -11,6 +9,11 @@ on:
       run_id:
         description: Run ID of this workflow
         value: ${{ github.run_id }}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CARGO_TERM_COLOR: always
 
