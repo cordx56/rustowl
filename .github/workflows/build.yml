@@ -63,22 +63,33 @@ jobs:
 
           ([[ "$host_tuple" == *msvc* ]] && echo "exec_ext=.exe" || echo "exec_ext=") >> $GITHUB_ENV
           ([[ "$host_tuple" == *windows* ]] && echo "is_windows=true" || echo "is_windows=false") >> $GITHUB_ENV
-          ([[ "$host_tuple" == *linux* ]] && echo "is_linux=true" || echo "is_linux=false") >> $GITHUB_ENV
 
-      - name: Install zig
-        if: ${{ env.is_linux == 'true' }}
-        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+      - name: Install cargo-portable
+        uses: messense/setup-cargo-portable@50060d1451cba7ab988ffee5b792d51bda57d1e9 # v1
+        env:
+          RUSTUP_TOOLCHAIN: stable
         with:
-          version: 0.13.0
+          version: "latest"
+          clang: "false"
+          cache: "true"
+
+      - name: Fetch MSVC SDK
+        if: env.is_windows == 'true'
+        run: ./scripts/toolchain cargo portable fetch-msvc-sdk --accept-license --arch "${host_tuple%%-*}"
+
+      - name: Use macOS SDK
+        if: runner.os == 'macOS'
+        run: echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
 
       - name: Build
         run: |
-          if [[ "${is_linux}" == "true" ]]; then
-            ./scripts/toolchain cargo install --locked cargo-zigbuild
-            ./scripts/toolchain cargo zigbuild --target ${host_tuple}.2.17 --profile=${build_profile}
-          else
-            ./scripts/toolchain cargo build --target ${host_tuple} --profile=${build_profile}
-          fi
+          target="${host_tuple}"
+          case "${host_tuple}" in
+            *linux*) target="${target}.2.17" ;;
+            x86_64-apple-darwin) target="${target}.10.12" ;;
+            aarch64-apple-darwin) target="${target}.11.0" ;;
+          esac
+          ./scripts/toolchain cargo portable build --target "${target}" --profile=${build_profile}
 
       - name: Check the functionality
         run: |
