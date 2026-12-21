@@ -5,10 +5,16 @@ on:
     branches: ["main"]
   push:
     branches: ["main"]
+  schedule:
+    - cron: "0 5 * * 1"
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -41,6 +47,7 @@ jobs:
     # A dedicated job rather than a step in the OS matrix: ThreadSanitizer needs a
     # nightly toolchain and only works on Linux, and rebuilding std under the
     # sanitizer is expensive enough that it should run once with a warm cache.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -90,17 +97,11 @@ jobs:
           retention-days: 7
 
   security-checks:
-    name: Security & Memory Safety Analysis
+    name: Security & Memory Safety Analysis (${{ matrix.os }})
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, ubuntu-26.04-arm]
-        include:
-          - os: ubuntu-latest
-            runner_os: Linux
-          - os: ubuntu-26.04-arm
-            runner_os: Linux
-          - os: macos-latest
-            runner_os: macOS
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-latest", "ubuntu-26.04-arm"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout repository
@@ -115,7 +116,7 @@ jobs:
           cache: false
 
       - name: Install system dependencies (Linux)
-        if: matrix.runner_os == 'Linux'
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y valgrind
@@ -150,7 +151,7 @@ jobs:
             mkdir -p security-logs
             echo "# Security Testing Summary (Failure)" > security-logs/failure-summary.txt
             echo "Generated: $(date)" >> security-logs/failure-summary.txt
-            echo "OS: ${{ matrix.os }}" >> security-logs/failure-summary.txt
+            echo "OS: ${MATRIX_OS}" >> security-logs/failure-summary.txt
             echo "Status: Security tests failed" >> security-logs/failure-summary.txt
             echo "::error::Security tests failed and no detailed summary was found"
           fi
@@ -161,6 +162,8 @@ jobs:
             ls -la security-logs/
             echo "Total log directory size: $(du -sh security-logs 2>/dev/null | cut -f1 || echo 'N/A')"
           fi
+        env:
+          MATRIX_OS: ${{ matrix.os }}
 
       - name: Cleanup build artifacts (on success)
         if: success()
