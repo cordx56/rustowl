@@ -82,6 +82,8 @@ So, RustOwl can be used easily from other editor.
 - [Other editor support](#other-editor-support)
   - [Neovim](#neovim)
   - [Emacs](#emacs)
+    - [lsp-mode](#lsp-mode)
+    - [eglot](#eglot)
   - [RustRover / IntelliJ IDEs](#rustrover--intellij-ides)
   - [Sublime Text](#sublime-text)
 - [Installation](#installation)
@@ -150,6 +152,8 @@ For comprehensive configuration options including custom highlight colors, see t
 
 ### Emacs
 
+#### lsp-mode
+
 Elpaca example:
 
 ```elisp
@@ -169,6 +173,10 @@ Then use-package:
 You have to install RustOwl LSP server manually.
 
 For more detailed configuration options, see the [Emacs Configuration Guide](./docs/emacs-configuration.md).
+
+#### eglot
+
+There is a [third-party repository](https://github.com/IceAsteroid/rustowl-eglot) that supports Emacs eglot.
 
 ### RustRover / IntelliJ IDEs
 
