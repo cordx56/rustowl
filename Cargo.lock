@@ -1926,7 +1926,6 @@ dependencies = [
  "jiff",
  "maneuver",
  "process_alive",
- "rayon",
  "regex",
  "reqwest",
  "rustversion",
