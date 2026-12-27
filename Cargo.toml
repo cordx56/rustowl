@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-exclude = ["crates/rustowl/algo-tests", "crates/rustowl/perf-tests/dummy-package"]
+exclude = ["crates/rustowl/perf-tests/dummy-package"]
 default-members = ["crates/rustowl"]
 
 [workspace.package]
@@ -15,8 +15,8 @@ license = "MPL-2.0"
 [workspace.dependencies]
 TinyUFO = "0.9"
 anstyle = "1"
-archery = "1.2.3"
 arc-swap = "1.9.3"
+archery = "1.2.3"
 cargo_metadata = "0.23"
 clap = { version = "4", features = ["derive"] }
 clap_complete = "4"
@@ -60,6 +60,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tree-sitter-highlight = "0.27"
 tree-sitter-rust = "0.24"
+trycmd = "1.2"
 wild = "2"
 url = "2"
 zip = "9"
