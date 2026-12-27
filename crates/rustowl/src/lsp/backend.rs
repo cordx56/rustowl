@@ -1,9 +1,15 @@
 use super::analyze::*;
 use crate::{lsp::*, models::*, utils};
-use std::collections::BTreeMap;
-use std::path::Path;
-use std::sync::Arc;
-use tokio::{sync::RwLock, task::JoinSet};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+};
+use tokio::{
+    sync::{RwLock, watch},
+    task::JoinSet,
+};
 use tokio_util::sync::CancellationToken;
 use tower_lsp_server::gen_lsp_types;
 use tower_lsp_server::jsonrpc;
@@ -24,6 +30,13 @@ pub struct Backend {
     processes: Arc<RwLock<JoinSet<()>>>,
     process_tokens: Arc<RwLock<BTreeMap<usize, CancellationToken>>>,
     work_done_progress: Arc<RwLock<bool>>,
+    /// paths the editor currently has open; the compiler analyses only these
+    open_files: Arc<RwLock<BTreeSet<PathBuf>>>,
+    /// open files the current or last analysis was launched with
+    analyzed_files: Arc<RwLock<BTreeSet<PathBuf>>>,
+    /// bumped when an analysis finishes, so waiters can tell a stale run
+    analysis_done: Arc<watch::Sender<u64>>,
+    analysis_run: Arc<AtomicU64>,
 }
 
 impl Backend {
@@ -36,6 +49,10 @@ impl Backend {
             processes: Arc::new(RwLock::new(JoinSet::new())),
             process_tokens: Arc::new(RwLock::new(BTreeMap::new())),
             work_done_progress: Arc::new(RwLock::new(false)),
+            open_files: Arc::new(RwLock::new(BTreeSet::new())),
+            analyzed_files: Arc::new(RwLock::new(BTreeSet::new())),
+            analysis_done: Arc::new(watch::channel(0).0),
+            analysis_run: Arc::new(AtomicU64::new(0)),
         }
     }
 
@@ -72,9 +89,10 @@ impl Backend {
         self.shutdown_subprocesses().await;
 
         tracing::info!("start analysis");
-        {
-            *self.status.write().await = progress::AnalysisStatus::Analyzing;
-        }
+        let run = self.analysis_run.fetch_add(1, Ordering::SeqCst) + 1;
+        let open_files: Vec<PathBuf> = self.open_files.read().await.iter().cloned().collect();
+        *self.analyzed_files.write().await = open_files.iter().cloned().collect();
+        *self.status.write().await = progress::AnalysisStatus::Analyzing;
         let analyzers = { self.analyzers.read().await.clone() };
 
         tracing::info!("analyze {} workspace(s)...", analyzers.len());
@@ -97,13 +115,17 @@ impl Backend {
             };
 
             let process_tokens = self.process_tokens.clone();
+            let open_files = open_files.clone();
             self.processes.write().await.spawn(async move {
                 let mut progress_token = None;
                 if *work_done_progress.read().await {
                     progress_token = Some(progress::ProgressToken::begin(client).await);
                 }
 
-                let Some(mut iter) = analyzer.analyze(all_targets, all_features).await else {
+                let Some(mut iter) = analyzer
+                    .analyze(all_targets, all_features, &open_files)
+                    .await
+                else {
                     tracing::error!(
                         "could not launch rustowl for {}",
                         analyzer.target_path().display()
@@ -153,9 +175,14 @@ impl Backend {
         let processes = self.processes.clone();
         let status = self.status.clone();
         let analyzed = self.analyzed.clone();
+        let analysis_done = self.analysis_done.clone();
+        let analysis_run = self.analysis_run.clone();
         tokio::spawn(async move {
             while { processes.write().await.join_next().await }.is_some() {}
             let mut status = status.write().await;
+            if analysis_run.load(Ordering::SeqCst) != run {
+                return;
+            }
             let analyzed = analyzed.write().await;
             if *status != progress::AnalysisStatus::Error {
                 if analyzed.as_ref().map(|v| v.0.len()).unwrap_or(0) == 0 {
@@ -164,6 +191,9 @@ impl Backend {
                     *status = progress::AnalysisStatus::Finished;
                 }
             }
+            drop(analyzed);
+            drop(status);
+            analysis_done.send_modify(|v| *v = v.wrapping_add(1));
         });
     }
 
@@ -206,10 +236,46 @@ impl Backend {
         }
     }
 
+    /// Make sure `path` has been through an analysis.
+    ///
+    /// A file opened after the last analysis is only in the results once the
+    /// analysis `did_open` started finishes, and the editor does not ask again
+    /// by itself, so a cursor request waits for it.
+    async fn ensure_analyzed(&self, path: &Path) {
+        let name = path.to_string_lossy();
+        let has_file = |analyzed: &Option<Crate>| {
+            analyzed
+                .as_ref()
+                .is_some_and(|a| a.0.contains_key(name.as_ref()))
+        };
+        loop {
+            if has_file(&*self.analyzed.read().await) {
+                return;
+            }
+            let mut done = self.analysis_done.subscribe();
+            let included = self.analyzed_files.read().await.contains(path);
+            let analyzing = *self.status.read().await == progress::AnalysisStatus::Analyzing;
+            if !included {
+                self.open_files.write().await.insert(path.to_path_buf());
+                self.do_analyze().await;
+            } else if !analyzing {
+                return;
+            }
+            while *self.status.read().await == progress::AnalysisStatus::Analyzing {
+                if done.changed().await.is_err() {
+                    return;
+                }
+            }
+        }
+    }
+
     pub async fn cursor(
         &self,
         params: decoration::CursorRequest,
     ) -> jsonrpc::Result<decoration::Decorations> {
+        if let Some(path) = params.path() {
+            self.ensure_analyzed(&path).await;
+        }
         let is_analyzed = self.analyzed.read().await.is_some();
         let status = *self.status.read().await;
         if let Some(path) = params.path()
@@ -372,9 +438,17 @@ impl LanguageServer for Backend {
         if let Some(path) = utils::uri_to_file_path(&params.text_document.uri)
             && path.is_file()
             && params.text_document.language_id == gen_lsp_types::LanguageKind::Rust
-            && self.add_analyze_target(&path).await
         {
-            self.do_analyze().await;
+            self.open_files.write().await.insert(path.clone());
+            if self.add_analyze_target(&path).await {
+                self.do_analyze().await;
+            }
+        }
+    }
+
+    async fn did_close(&self, params: gen_lsp_types::DidCloseTextDocumentParams) {
+        if let Some(path) = utils::uri_to_file_path(&params.text_document.uri) {
+            self.open_files.write().await.remove(&path);
         }
     }
 
@@ -386,5 +460,64 @@ impl LanguageServer for Backend {
     async fn shutdown(&self) -> jsonrpc::Result<()> {
         self.shutdown_subprocesses().await;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    #[tokio::test]
+    async fn cursor_waits_for_the_analysis_that_includes_a_new_file() {
+        let (service, _) = LspService::build(Backend::new).finish();
+        let backend = service.inner();
+        let path = Path::new("/tmp/late.rs");
+        backend
+            .analyzed_files
+            .write()
+            .await
+            .insert(path.to_path_buf());
+        *backend.status.write().await = progress::AnalysisStatus::Analyzing;
+        let analyzed = backend.analyzed.clone();
+        let status = backend.status.clone();
+        let done = backend.analysis_done.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            let key = path.to_string_lossy().to_string();
+            *analyzed.write().await =
+                Some(Crate(HashMap::from([(key, File { items: Vec::new() })])));
+            *status.write().await = progress::AnalysisStatus::Finished;
+            done.send_modify(|v| *v = v.wrapping_add(1));
+        });
+
+        tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            backend.ensure_analyzed(path),
+        )
+        .await
+        .unwrap();
+        let analyzed = backend.analyzed.read().await;
+        assert!(analyzed.as_ref().unwrap().0.contains_key("/tmp/late.rs"));
+    }
+
+    #[tokio::test]
+    async fn cursor_does_not_restart_analysis_for_an_empty_analysed_file() {
+        let (service, _) = LspService::build(Backend::new).finish();
+        let backend = service.inner();
+        let path = Path::new("/tmp/empty.rs");
+        backend
+            .analyzed_files
+            .write()
+            .await
+            .insert(path.to_path_buf());
+        *backend.status.write().await = progress::AnalysisStatus::Finished;
+
+        tokio::time::timeout(
+            std::time::Duration::from_millis(50),
+            backend.ensure_analyzed(path),
+        )
+        .await
+        .expect("an empty file that was already analysed must not trigger another analysis");
     }
 }
