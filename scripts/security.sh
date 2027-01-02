@@ -397,16 +397,23 @@ show_tool_status() {
 }
 
 # Create security summary with tool outputs
-declare -A TEST_RESULTS=()
+TEST_RESULTS=()
 SUITE_FAILURES=0
 
 record_result() { # record_result <suite> <outcome> [detail]
-	local detail="${3:-}"
+	local detail="${3:-}" result="$2" i
 	if [[ -n $detail ]]; then
-		TEST_RESULTS["$1"]="$2 — $detail"
-	else
-		TEST_RESULTS["$1"]="$2"
+		result="$2 — $detail"
 	fi
+	if [[ ${#TEST_RESULTS[@]} -gt 0 ]]; then
+		for i in "${!TEST_RESULTS[@]}"; do
+			if [[ "${TEST_RESULTS[$i]}" == "$1"$'\t'* ]]; then
+				TEST_RESULTS[i]="$1"$'\t'"$result"
+				return 0
+			fi
+		done
+	fi
+	TEST_RESULTS+=("$1"$'\t'"$result")
 }
 
 create_security_summary() {
@@ -440,11 +447,13 @@ create_security_summary() {
 		echo ""
 		echo "| Suite | Outcome |"
 		echo "|-------|---------|"
-		local suite outcome
-		for suite in "${!TEST_RESULTS[@]}"; do
-			outcome="${TEST_RESULTS[$suite]}"
-			echo "| $suite | $outcome |"
-		done | sort
+		local i suite outcome
+		if [[ ${#TEST_RESULTS[@]} -gt 0 ]]; then
+			for i in "${!TEST_RESULTS[@]}"; do
+				IFS=$'\t' read -r suite outcome <<<"${TEST_RESULTS[$i]}"
+				echo "| $suite | $outcome |"
+			done | sort
+		fi
 		echo ""
 		local failures="${SUITE_FAILURES:-0}"
 		if [[ $failures -eq 0 ]]; then
